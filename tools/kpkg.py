@@ -6,7 +6,7 @@ Every patched file is stored as a delta against its original (or, for new files,
 an optional base file found by --base-map prefix replacement). Nothing from the original
 game is copied into the package.
 """
-import argparse, hashlib, json, struct, zipfile, sys, time
+import argparse, hashlib, io, json, struct, zipfile, sys, time
 from pathlib import Path
 from concurrent.futures import ProcessPoolExecutor
 
@@ -170,6 +170,7 @@ def main():
     ap.add_argument("--blocks", type=Path, help="JSON {rel: [[offset, csize, usize, codec], ...]}: compressed blocks of the original to append, decompressed, to the delta base")
     ap.add_argument("--c77", action="store_true", help="compare .itp/.it3 textures decompressed (Falcom C77)")
     ap.add_argument("--ini", type=Path, help="JSON {file, section, key, value, restore, create: [lines], hint}: language setting written by the installer")
+    ap.add_argument("--prev", type=Path, action="append", default=[], help="released ZIP of an earlier version: its patched hashes let the installer update in place")
     ap.add_argument("--jobs", type=int, default=10)
     a = ap.parse_args()
     extra = json.loads(a.blocks.read_text("utf-8")) if a.blocks else {}
@@ -236,6 +237,21 @@ def main():
                          "patched_sha256": sha(new), "patched_size": len(new), "delta": entry})
             total += len(d)
             print(f"[{i+1}/{len(rels)}] {kind} {rel} {len(new)} -> delta {len(d)} ({time.time()-t0:.1f}s)", flush=True)
+        for q in a.prev:
+            with zipfile.ZipFile(q) as oz, zipfile.ZipFile(io.BytesIO(oz.read("data.zip"))) as dz:
+                old = {f["file"]: f for f in json.loads(dz.read("manifest.json"))["files"]}
+            gone = [f for f in old if f not in {r["file"] for r in rows}]
+            assert not gone, f"files only in {q.name} would be left behind: {gone[:5]}"
+            for r in rows:
+                o = old.get(r["file"])
+                known = [h for h in [o["patched_sha256"], *o.get("prev", [])] if h != r["patched_sha256"]] if o else []   # 그 판이 알던 더 이전 판도 이어받는다
+                if not known: continue
+                assert r["kind"] == o["kind"] == "replace" and o["base_sha256"] == r["base_sha256"], r["file"]
+                for h in known:
+                    if h not in r.setdefault("prev", []): r["prev"].append(h)
+            new = [r["file"] for r in rows if r["file"] not in old]
+            if new: print(f"주의: {q.name}에 없던 파일 {len(new)}개가 늘었습니다. 그 판의 [원상복구]로는 이 파일들이 돌아가지 않습니다.", new[:5])
+            print("updates from", q.name, [r["file"] for r in rows if r.get("prev")][:10])
         manifest = {"name": a.name, "title": a.title, "detect": a.detect, "steam_dir": a.steam_dir,
                     "process": a.process, "format": "B4K1", "files": rows}
         if a.ini: manifest["ini"] = json.loads(a.ini.read_text("utf-8"))

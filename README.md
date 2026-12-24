@@ -8,7 +8,7 @@ Ys VIII: Lacrimosa of Dana 비공식 한글패치입니다.
 
 ## 받기
 
-- [Ys-VIII-Korean-Patch-v1.00.zip](https://github.com/m4k2g1p9-coder/ys-viii-korean-patch/releases/download/v1.00/Ys-VIII-Korean-Patch-v1.00.zip)
+- [Ys-VIII-Korean-Patch-v1.10.zip](https://github.com/m4k2g1p9-coder/ys-viii-korean-patch/releases/download/v1.10/Ys-VIII-Korean-Patch-v1.10.zip)
 
 [Releases](https://github.com/m4k2g1p9-coder/ys-viii-korean-patch/releases)에서도 받을 수 있습니다.
 
@@ -21,7 +21,13 @@ Ys VIII: Lacrimosa of Dana 비공식 한글패치입니다.
 
 게임 폴더가 있는 드라이브에 약 4GB의 여유 공간이 필요합니다. 바꾸는 파일이 2,072개라 설치에 몇 분 걸릴 수 있습니다.
 
+이전 판이 설치되어 있으면 원상복구하지 않아도 됩니다. 게임을 끄고 새 ZIP을 새 폴더에 모두 푼 뒤, 새 판의 `설치.cmd`에서 **[설치]**를 누르면 바뀐 파일만 교체합니다. 게임 폴더의 _ko_patch_backup은 원본 백업이라 지우면 안 됩니다.
+
 되돌리려면 `원상복구.cmd`를 실행해 창의 **[원상복구]**를 누릅니다. 세이브는 건드리지 않습니다. 설치 상태는 `상태확인.cmd`를 실행해 **[상태 확인]**을 눌러 볼 수 있습니다. Steam 업데이트 전에는 먼저 원상복구하세요. 게임 버전이 달라 설치가 멈추면 패치도 새 버전이 필요합니다.
+
+## 컨트롤러 버튼 표시
+
+컨트롤러 버튼 모양은 게임 메뉴의 시스템 → 옵션 → 표시 → 가이드 표시 아이콘에서 숫자, 플레이스테이션, 엑스박스 중에 고릅니다. 컨트롤러를 조작하면 컨트롤러 버튼이, 키보드를 누르면 키보드 키가 안내에 나옵니다.
 
 ## 알려진 제한
 
@@ -36,7 +42,7 @@ Ys VIII: Lacrimosa of Dana 비공식 한글패치입니다.
 ZIP에 게임 본체나 원본 파일은 들어 있지 않습니다. 바뀌는 부분만 담은 차분이라 정품 게임이 있어야 설치됩니다.
 
 - `data.zip`: 바뀌는 파일마다 원본 대비 차분(B4K1 형식)과 SHA-256 목록(`manifest.json`)이 들어 있습니다. 압축된 그림(C77)은 푼 상태에서 바뀐 칸만 담고, 설치기가 다시 압축합니다. 저장 방식을 바꾼 그림 파일 10개와 작은 아이콘 3개는 그림 전체가 들어 있습니다.
-- `patch.ps1 -Mode Install`: 원본 SHA-256을 확인하고 임시 파일로 한글 파일을 만든 뒤, 해시가 맞을 때만 원본을 `_ko_patch_backup`에 보관하고 교체합니다. 버전이 다른 파일이 하나라도 있으면 아무것도 바꾸지 않습니다. 끝나면 `settings.ini`의 `DisplayLanguage`를 `JP`로 맞춥니다.
+- `patch.ps1 -Mode Install`: 원본 SHA-256을 확인하고 임시 파일로 한글 파일을 만든 뒤, 해시가 맞을 때만 원본을 `_ko_patch_backup`에 보관하고 교체합니다. 버전이 다른 파일이 하나라도 있으면 아무것도 바꾸지 않습니다. 이전 판의 한글 파일이 있으면 백업해 둔 원본으로 새 판을 만들어 그 파일만 교체하고, 교체가 실패하면 이전 판으로 되돌립니다. 끝나면 `settings.ini`의 `DisplayLanguage`를 `JP`로 맞춥니다.
 - `patch.ps1 -Mode Restore`: 백업과 언어 설정을 되돌립니다.
 - `patch.ps1 -Mode Check`: 상태만 보여 줍니다.
 

@@ -321,14 +321,17 @@ try {
         if ($cur -eq $f.patched_sha256) { $state = 'patched' }
         elseif ($f.kind -eq 'replace' -and $cur -eq $f.base_sha256) { $state = 'original' }
         elseif ($f.kind -eq 'add' -and $cur -eq $null) { $state = 'original' }
+        elseif ($f.kind -eq 'replace' -and $f.PSObject.Properties['prev'] -and $cur -and @($f.prev) -contains $cur -and (Test-Path -LiteralPath $bak -PathType Leaf) -and (Get-Sha $bak) -eq $f.base_sha256) { $state = 'old' }   # 이전 판의 한글 파일. 백업한 원본으로 새 판을 만든다
         $plan += [pscustomobject]@{ f = $f; rel = $rel; target = $target; bak = $bak; cur = $cur; state = $state }
     }
     $nOrig = @($plan | Where-Object state -eq 'original').Count
     $nPat = @($plan | Where-Object state -eq 'patched').Count
+    $nOld = @($plan | Where-Object state -eq 'old').Count
     $other = @($plan | Where-Object state -eq 'other')
 
     if ($Mode -eq 'Check') {
-        Write-Host "파일 $($plan.Count)개: 원본 $nOrig, 한글패치 적용 $nPat, 알 수 없음 $($other.Count)"
+        Write-Host "파일 $($plan.Count)개: 원본 $nOrig, 한글패치 적용 $nPat, $(if ($nOld) { "이전 판 $nOld, " })알 수 없음 $($other.Count)"
+        if ($nOld -and -not $other.Count) { Write-Host "이전 판이 설치되어 있습니다. [설치]를 누르면 바뀐 파일만 새 판으로 바꿉니다." }
         foreach ($p in $other) { Write-Host "  알 수 없는 파일: $($p.rel)" }
         if (Test-Path -LiteralPath $backup) { Write-Host "원본 백업 폴더: $backup" } else { Write-Host "원본 백업 폴더 없음" }
         if ($manifest.PSObject.Properties['ini']) {
@@ -358,9 +361,15 @@ try {
                 else { Write-Host "  패치가 만든 파일이 아니어서 남겨 둡니다: $($p.rel)" }
             }
         }
-        foreach ($p in $plan) { foreach ($x in '.kotmp', '.koraw') { $t = $p.target + $x; if (Test-Path -LiteralPath $t -PathType Leaf) { Remove-Item -LiteralPath $t -Force } } }
+        foreach ($p in $plan) { foreach ($x in '.kotmp', '.koraw', '.koold') { $t = $p.target + $x; if (Test-Path -LiteralPath $t -PathType Leaf) { Remove-Item -LiteralPath $t -Force } } }
         $iniOk = Disable-Ini $manifest $root $backup
         if (Test-Path -LiteralPath $backup) {
+            foreach ($p in $plan) { if ($p.f.kind -eq 'replace' -and (Test-Path -LiteralPath $p.bak -PathType Leaf)) { Remove-Item -LiteralPath $p.bak -Force } }
+            $left = @(Get-ChildItem -LiteralPath $backup -Recurse -Force -File | Where-Object { $_.Name -ne '_ini_before.txt' })
+            if ($left.Count) {   # 이 판이 모르는 원본 백업(더 새로운 판이 만든 것)은 지우지 않는다
+                foreach ($x in $left) { Write-Host "  이 판이 모르는 원본 백업: $($x.FullName.Substring($backup.Length + 1))" }
+                throw "이 판이 아는 파일은 되돌렸지만, 다른 판이 백업한 원본 $($left.Count)개가 남아 있습니다. 마지막으로 설치한 판의 [원상복구]를 눌러 마저 되돌리세요."
+            }
             if ($iniOk) { Remove-Item -LiteralPath $backup -Recurse -Force }
             else { Get-ChildItem -LiteralPath $backup -Force | Where-Object { $_.Name -ne '_ini_before.txt' } | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force } }   # 이전 언어 값 기록은 남긴다
         }
@@ -378,10 +387,13 @@ try {
     # Install
     if ($other.Count) {
         foreach ($p in $other) { Write-Host "  이 패치가 모르는 파일: $($p.rel)" }
+        $lost = @($other | Where-Object { $_.cur -and $_.f.PSObject.Properties['prev'] -and @($_.f.prev) -contains $_.cur })
+        if ($lost.Count) { throw "이전 판이 설치되어 있지만 원본 백업(_ko_patch_backup)이 없거나 내용이 다릅니다. 아무것도 바꾸지 않았습니다. Steam에서 '게임 파일 무결성 검사'로 원본을 되살린 뒤 다시 설치하세요." }
         if (Test-Path -LiteralPath $backup) { throw "설치가 중간에 끊겼거나, 설치한 뒤 바뀐 파일이 있습니다. 아무것도 바꾸지 않았습니다. 먼저 [원상복구]를 누른 뒤 다시 설치하세요. 그사이 게임이 업데이트됐다면 [원상복구] 대신 Steam의 '게임 파일 무결성 검사'를 하세요." }
         throw "게임 버전이 다르거나 다른 모드가 적용된 파일이 있습니다. 아무것도 바꾸지 않았습니다. (게임 업데이트 뒤라면 패치도 새로 만들어야 합니다)"
     }
-    $todo = @($plan | Where-Object state -eq 'original')
+    $todo = @($plan | Where-Object { $_.state -eq 'original' -or $_.state -eq 'old' })
+    if ($nOld) { Write-Host "이전 판에서 새 판으로 바꿉니다." }
     if (-not $todo.Count) { Enable-Ini $manifest $root $backup; Write-Host "이미 설치되어 있습니다."; return }
     foreach ($p in $todo) {
         if ($p.f.kind -eq 'add' -and $p.f.base) {
@@ -401,7 +413,8 @@ try {
             $dir = Split-Path -Parent $tmp
             if (-not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
             $base = $null
-            if ($p.f.kind -eq 'replace') { $base = $p.target }
+            if ($p.state -eq 'old') { $base = $p.bak }
+            elseif ($p.f.kind -eq 'replace') { $base = $p.target }
             elseif ($p.f.base) { $base = Join-Path $root ($p.f.base -replace '/', '\') }
             $rawTmp = $null
             if ($p.f.PSObject.Properties['transform'] -and $p.f.transform -eq 'unityfs_raw') {
@@ -458,14 +471,26 @@ try {
                 $bdir = Split-Path -Parent $p.bak
                 if (-not (Test-Path -LiteralPath $bdir)) { New-Item -ItemType Directory -Force -Path $bdir | Out-Null }
                 if (-not (Test-Path -LiteralPath $p.bak) -or (Get-Sha $p.bak) -ne $p.f.base_sha256) { Copy-Item -LiteralPath $p.target -Destination $p.bak -Force }
-                Remove-Item -LiteralPath $p.target -Force
+                if ($p.state -eq 'old') {   # 교체가 실패하면 이전 판으로 되돌릴 수 있게 잠시 옮겨 둔다
+                    $old = $p.target + '.koold'
+                    if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force }
+                    Move-Item -LiteralPath $p.target -Destination $old -Force
+                } else { Remove-Item -LiteralPath $p.target -Force }
             }
             Move-Item -LiteralPath ($p.target + '.kotmp') -Destination $p.target
             $done += $p
         }
     } catch {
         Write-Host "교체 중 오류가 나서 되돌립니다."
+        foreach ($p in $todo) {
+            $old = $p.target + '.koold'
+            if ($p.state -eq 'old' -and (Test-Path -LiteralPath $old)) {
+                if (Test-Path -LiteralPath $p.target) { Remove-Item -LiteralPath $p.target -Force }
+                Move-Item -LiteralPath $old -Destination $p.target -Force
+            }
+        }
         foreach ($p in $done) {
+            if ($p.state -eq 'old') { continue }
             if ($p.f.kind -eq 'replace') { Copy-Item -LiteralPath $p.bak -Destination $p.target -Force }
             else { Remove-Item -LiteralPath $p.target -Force -ErrorAction SilentlyContinue }
         }
@@ -475,6 +500,7 @@ try {
         }
         throw
     }
+    foreach ($p in $plan) { $t = $p.target + '.koold'; if (Test-Path -LiteralPath $t -PathType Leaf) { Remove-Item -LiteralPath $t -Force } }
     Enable-Ini $manifest $root $backup
     Write-Host "설치 완료 ($($todo.Count)개 파일). 원본은 $backup 에 보관했습니다."
 } catch {
