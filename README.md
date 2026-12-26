@@ -8,7 +8,7 @@ Ys VIII: Lacrimosa of Dana 비공식 한글패치입니다.
 
 ## 받기
 
-- [Ys-VIII-Korean-Patch-v1.10.zip](https://github.com/m4k2g1p9-coder/ys-viii-korean-patch/releases/download/v1.10/Ys-VIII-Korean-Patch-v1.10.zip)
+- [Ys-VIII-Korean-Patch-v1.20.zip](https://github.com/m4k2g1p9-coder/ys-viii-korean-patch/releases/download/v1.20/Ys-VIII-Korean-Patch-v1.20.zip)
 
 [Releases](https://github.com/m4k2g1p9-coder/ys-viii-korean-patch/releases)에서도 받을 수 있습니다.
 
